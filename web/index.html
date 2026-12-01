@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FPV Track Builder</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 15V3h10v12' fill='none' stroke='%23e53935' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/" } }
+  </script>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 15V3.5h9V15" fill="none" stroke="#e53935" stroke-width="3"/></svg>
+      FPV Track Builder
+    </div>
+    <input id="trackName" class="name" placeholder="Track name" spellcheck="false" title="Track name, used when saving and exporting">
+    <div class="group">
+      <button id="btnNew" title="New track"><i data-icon="file-plus"></i>New</button>
+      <button id="btnOpen" title="Open a saved track or import a JSON file"><i data-icon="folder-open"></i>Open</button>
+      <button id="btnSave" title="Save to the tracks folder (Ctrl+S)"><i data-icon="save"></i>Save</button>
+    </div>
+    <div class="group">
+      <button id="btnUndo" class="icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo"><i data-icon="undo-2"></i></button>
+      <button id="btnRedo" class="icon-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><i data-icon="redo-2"></i></button>
+    </div>
+    <div class="spacer"></div>
+    <div class="seg" id="viewSeg" role="group" aria-label="View">
+      <button data-view="top" title="Top view (1)">Top</button>
+      <button data-view="split" title="Split view (2)">Split</button>
+      <button data-view="3d" title="3D view (3)">3D</button>
+    </div>
+    <div class="group">
+      <button id="optGrid" class="toggle" aria-pressed="true" title="Snap element centers to the grid"><i data-icon="grid-3x3"></i>Grid</button>
+      <button id="optMagnet" class="toggle" aria-pressed="true" title="Snap element ends and corners together. Hold Alt while dragging to place freely"><i data-icon="magnet"></i>Magnets</button>
+    </div>
+    <div class="menu-wrap">
+      <button id="btnExport" class="primary" aria-haspopup="menu" aria-expanded="false"><i data-icon="download"></i>Export<i data-icon="chevron-down"></i></button>
+      <div class="menu" id="exportMenu" role="menu" hidden>
+        <button role="menuitem" data-export="top"><i data-icon="image"></i><span>Track plan<small>Top view with element list, PNG</small></span></button>
+        <button role="menuitem" data-export="3d"><i data-icon="box"></i><span>3D view<small>Current camera angle, PNG</small></span></button>
+        <button role="menuitem" data-export="csv"><i data-icon="file-spreadsheet"></i><span>Element list<small>Counts by type and color, CSV</small></span></button>
+        <button role="menuitem" data-export="json"><i data-icon="file-json"></i><span>Track file<small>Re-open with Open › Import, JSON</small></span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="palette">
+      <div class="seg tabs" id="setTabs" role="tablist"></div>
+      <div class="items" id="paletteItems"></div>
+      <p class="hint">Click to add at the center of the view, or drag onto the map</p>
+    </aside>
+
+    <section class="views view-split" id="views">
+      <div class="pane" id="paneTop"><canvas id="topCanvas" tabindex="0"></canvas>
+        <button class="pane-btn" id="btnFitTop" title="Fit the field in view (F)"><i data-icon="scan"></i>Fit</button>
+      </div>
+      <div class="pane" id="pane3d">
+        <button class="pane-btn" id="btnReset3d" title="Reset the 3D camera"><i data-icon="rotate-3d"></i>Reset camera</button>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section class="panel" id="inspector"></section>
+      <section class="panel">
+        <div class="panel-head"><h3>Element list</h3><span class="num muted" id="bomTotal"></span></div>
+        <div id="bom"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h3>Field</h3></div>
+        <div class="form">
+          <label>Width (m) <input type="number" id="fieldW" min="1" max="500" step="0.5"></label>
+          <label>Length (m) <input type="number" id="fieldH" min="1" max="500" step="0.5"></label>
+          <label>Grid (m)
+            <select id="gridSize">
+              <option value="0.05">0.05</option><option value="0.1">0.1</option><option value="0.25">0.25</option>
+              <option value="0.5">0.5</option><option value="1">1</option><option value="2">2</option>
+            </select>
+          </label>
+          <label>Rotation step
+            <select id="rotStep">
+              <option value="5">5°</option><option value="15">15°</option><option value="45">45°</option><option value="90">90°</option>
+            </select>
+          </label>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="status">
+    <span id="stCursor" class="num"></span>
+    <span id="stMsg"></span>
+    <span class="keys">
+      <span><kbd>Drag</kbd> move</span>
+      <span><kbd>R</kbd> rotate</span>
+      <span><kbd>Del</kbd> delete</span>
+      <span><kbd>Ctrl</kbd><kbd>D</kbd> duplicate</span>
+      <span><kbd>Shift</kbd><kbd>Drag</kbd> select</span>
+      <span><kbd>Alt</kbd> no snap</span>
+      <span><kbd>F</kbd> fit</span>
+    </span>
+  </footer>
+
+  <dialog id="dlgNew">
+    <form method="dialog">
+      <h3>New track</h3>
+      <p class="muted">Start with an empty field sized for</p>
+      <div class="choices" id="newChoices"></div>
+      <div class="actions"><button value="cancel">Cancel</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgOpen">
+    <form method="dialog">
+      <h3>Open track</h3>
+      <ul class="tracklist" id="trackList"></ul>
+      <div class="actions">
+        <button type="button" id="btnImportJson"><i data-icon="upload"></i>Import JSON file</button>
+        <span class="spacer"></span>
+        <button value="cancel">Close</button>
+      </div>
+      <input type="file" id="fileImport" accept=".json,application/json" hidden>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
