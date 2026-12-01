@@ -1,0 +1,10 @@
+.git
+.gitignore
+.dockerignore
+Dockerfile
+docker-compose.yml
+fpv-track-builder
+fpv-track-builder.exe
+dist/
+tracks/
+*.md

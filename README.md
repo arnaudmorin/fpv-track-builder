@@ -34,6 +34,21 @@ make dist                         # binaries for Linux/macOS/Windows in dist/
 make help                         # all targets
 ```
 
+## Docker
+
+```sh
+docker compose up -d --build      # or: make up
+# open http://localhost:8080
+FPV_PORT=9000 docker compose up -d   # use another host port
+docker compose down               # or: make down (tracks are kept)
+```
+
+Tracks are saved in the `tracks` named volume (`/data` in the container).
+The image is distroless and runs as a non-root user with a read-only root filesystem.
+To keep the JSON files in a folder you can see instead, replace `tracks:/data` with
+`./tracks:/data` in `docker-compose.yml` and make that folder writable by uid 65532
+(`mkdir -p tracks && sudo chown 65532:65532 tracks`).
+
 ## Controls
 
 | Action | How |

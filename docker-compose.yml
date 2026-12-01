@@ -1,0 +1,26 @@
+services:
+  fpv-track-builder:
+    build: .
+    image: fpv-track-builder:latest
+    container_name: fpv-track-builder
+    restart: unless-stopped
+    ports:
+      # change the left side to use another host port, e.g. "9000:8080"
+      - "${FPV_PORT:-8080}:8080"
+    volumes:
+      # saved tracks (JSON files) survive restarts and rebuilds
+      - tracks:/data
+    healthcheck:
+      test: ["CMD", "/fpv-track-builder", "-healthcheck", "http://127.0.0.1:8080/api/tracks"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  tracks:

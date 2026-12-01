@@ -10,7 +10,7 @@ THREE_CDN     := https://cdn.jsdelivr.net/npm/three@$(THREE_VERSION)
 GOFLAGS := -trimpath
 LDFLAGS := -s -w
 
-.PHONY: all build run open dev vet fmt test check dist clean vendor help
+.PHONY: all build run open dev vet fmt test check dist clean vendor help docker-build up down logs
 
 all: build
 
@@ -63,6 +63,22 @@ dist:
 vendor:
 	curl -sfL -o web/vendor/three.module.min.js $(THREE_CDN)/build/three.module.min.js
 	curl -sfL -o web/vendor/OrbitControls.js $(THREE_CDN)/examples/jsm/controls/OrbitControls.js
+
+## docker-build: build the Docker image
+docker-build:
+	docker compose build
+
+## up: start with Docker Compose in the background (FPV_PORT=9000 to change the port)
+up:
+	docker compose up -d --build
+
+## down: stop the Docker Compose stack (saved tracks are kept in the volume)
+down:
+	docker compose down
+
+## logs: follow the container logs
+logs:
+	docker compose logs -f
 
 ## clean: remove build outputs
 clean:

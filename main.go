@@ -146,7 +146,21 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "listen address (use 0.0.0.0:8080 to expose on your LAN)")
 	dataDir := flag.String("data", "tracks", "directory where saved tracks are stored")
 	open := flag.Bool("open", false, "open the editor in the default browser")
+	healthcheck := flag.String("healthcheck", "", "probe this URL and exit 0 if it answers 200 (for container health checks)")
 	flag.Parse()
+
+	if *healthcheck != "" {
+		client := http.Client{Timeout: 3 * time.Second}
+		resp, err := client.Get(*healthcheck)
+		if err != nil {
+			log.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			log.Fatalf("unhealthy: %s", resp.Status)
+		}
+		return
+	}
 
 	static, err := fs.Sub(webFS, "web")
 	if err != nil {
