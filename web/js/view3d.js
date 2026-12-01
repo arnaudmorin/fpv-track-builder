@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { TYPE_BY_ID } from './catalog.js';
-import { materialColor, rad } from './geom.js';
+import { materialColor, rad, elementElevation, typeTop, typeShapes, localToWorld2D, displayLabel } from './geom.js';
 
 const geoCache = new Map();
 function partGeometry(typeId, i, pr) {
@@ -14,6 +14,14 @@ function partGeometry(typeId, i, pr) {
     case 'cyl': g = new THREE.CylinderGeometry(pr.rad, pr.rad, pr.h, 16); break;
     case 'cone': g = new THREE.ConeGeometry(pr.rad, pr.h, 24); break;
     case 'ring': g = new THREE.TorusGeometry(pr.R, pr.tube, 10, 48, pr.arc ?? Math.PI * 2); break;
+    case 'poly': {
+      // flat polygon in XZ: shape drawn as (x, -z), extruded along +z, then laid flat
+      const shape = new THREE.Shape(pr.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+      g = new THREE.ExtrudeGeometry(shape, { depth: pr.t, bevelEnabled: false });
+      g.rotateX(-Math.PI / 2);
+      g.translate(0, -pr.t / 2, 0);
+      break;
+    }
     default: g = new THREE.BoxGeometry(0.01, 0.01, 0.01);
   }
   geoCache.set(key, g);
@@ -61,8 +69,10 @@ export class View3D {
 
     this.fieldGroup = new THREE.Group();
     this.elGroup = new THREE.Group();
-    this.scene.add(this.fieldGroup, this.elGroup);
+    this.labelGroup = new THREE.Group();
+    this.scene.add(this.fieldGroup, this.elGroup, this.labelGroup);
     this.objects = new Map(); // id -> {group, key}
+    this.labels = new Map(); // id -> {sprite, key}
     this.fieldKey = '';
 
     const el = this.renderer.domElement;
@@ -179,13 +189,68 @@ export class View3D {
         this.objects.set(el.id, o);
         this.elGroup.add(o.group);
       }
-      o.group.position.set(el.x, 0, el.y);
+      const elev = elementElevation(el);
+      o.group.position.set(el.x, elev, el.y);
       o.group.rotation.y = -rad(el.rot);
+      o.group.scale.x = el.flip ? -1 : 1;
+      this.syncLabel(el, elev);
     }
     for (const [id, o] of this.objects) {
       if (!seen.has(id)) { this.elGroup.remove(o.group); this.objects.delete(id); }
     }
+    for (const [id, l] of this.labels) {
+      if (!seen.has(id)) { this.labelGroup.remove(l.sprite); l.sprite.material.map.dispose(); l.sprite.material.dispose(); this.labels.delete(id); }
+    }
     this.requestRender();
+  }
+
+  // Floating text (order number or label) above an element, always readable.
+  syncLabel(el, elev) {
+    let l = this.labels.get(el.id);
+    const text = displayLabel(el); // same text as the top view, e.g. "3 · F2" or "6 · G"
+    const key = text + '|' + el.color;
+    if (!text) {
+      if (l) { this.labelGroup.remove(l.sprite); l.sprite.material.map.dispose(); l.sprite.material.dispose(); this.labels.delete(el.id); }
+      return;
+    }
+    if (!l || l.key !== key) {
+      if (l) { this.labelGroup.remove(l.sprite); l.sprite.material.map.dispose(); l.sprite.material.dispose(); }
+      const isArrow = !!TYPE_BY_ID[el.type]?.annotation;
+      // pill sized to the text, drawn at 2× for sharpness
+      const H = 64, font = '500 40px "JetBrains Mono", monospace';
+      const c = document.createElement('canvas');
+      let ctx = c.getContext('2d');
+      ctx.font = font;
+      const W = Math.max(H, Math.ceil(ctx.measureText(text).width) + 32);
+      c.width = W; c.height = H;
+      ctx = c.getContext('2d');
+      ctx.fillStyle = isArrow ? el.color : 'rgba(20,20,21,0.9)';
+      ctx.beginPath(); ctx.roundRect(3, 3, W - 6, H - 6, (H - 6) / 2); ctx.fill();
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = font;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, W / 2, H / 2 + 2);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      // constant on-screen size (like the top view), so every badge reads the same
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false }));
+      sprite.renderOrder = 10;
+      const h = 0.024; // fraction of the view height
+      sprite.scale.set(h * (W / H), h, 1);
+      // lift above the element, in meters, scaled to the set (tiny parts are ~0.3×)
+      const k = TYPE_BY_ID[el.type]?.set === 'racegow' ? 0.3 : 1;
+      sprite.userData.lift = (isArrow ? 0 : typeTop(el.type)) + 0.35 * k;
+      // arrows: badge at the tail, so it does not hide the arrow (they point toward local -z)
+      let tail = 0;
+      if (isArrow) for (const sh of typeShapes(el.type)) for (const p of sh.pts) tail = Math.max(tail, p[2]);
+      sprite.userData.tail = tail;
+      l = { sprite, key };
+      this.labels.set(el.id, l);
+      this.labelGroup.add(sprite);
+    }
+    const [px, pz] = localToWorld2D(el, 0, l.sprite.userData.tail);
+    l.sprite.position.set(px, elev + l.sprite.userData.lift, pz);
   }
 
   buildElement(el, selected) {
@@ -196,8 +261,8 @@ export class View3D {
       const mesh = new THREE.Mesh(partGeometry(el.type, i, pr), material(materialColor(pr.m, el.color), selected));
       mesh.position.set(...pr.p);
       if (pr.r) mesh.rotation.set(...pr.r);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      mesh.castShadow = !t.annotation;
+      mesh.receiveShadow = !t.annotation;
       g.add(mesh);
     });
     return g;

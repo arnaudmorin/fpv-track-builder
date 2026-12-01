@@ -4,8 +4,9 @@ A small local web app (single Go binary) for designing FPV drone race tracks.
 
 - **Top view** editor with grid snapping and **magnets** (element ends/corners snap together and align rotation)
 - **3D view** (orbit / zoom / pan, click to select), or both side by side
-- **MultiGP** elements (5'×5' gate, start/finish, double gate, 3-high ladder, tower, 5'×10' hurdle, dive gate, gate + flag, flag, launch pad, cone)
-- **RaceGOW / tiny whoop** elements (tiny gate, double, ladder, hurdle, ring, arch, tunnel, cube gate, double cube, dive gate, flag, pad, cone)
+- **MultiGP** elements (5'×5' and 7'×7' gates, double gate side by side or stacked, triple gate side by side, 3-high ladder, tower, 5'×10' hurdle, dive gate, gate + flag, flag, cube, double cube, triple cube, hedge, launch pad, cone)
+- **RaceGOW / tiny whoop** elements (tiny gate, double, ladder, hurdle, ring, arch, tunnel, cube gate, double cube, dive gate, flag, hedge, pad, cone)
+- **Race-order arrows** (straight, turn left/right, dive) in MultiGP and tiny sizes, numbered automatically, placed on the ground or at floor 1, 2 or 3 (the openings of a 3-high ladder); they are not counted in the element list
 - Live **element list** (counts per type and per color)
 - Export the **top view as PNG** (with element list and scale bar), the **3D view as PNG**, the list as **CSV**, and the track as **JSON**
 - Save / open tracks on disk (`./tracks/*.json`), import a JSON file from the Open dialog, plus autosave in the browser
@@ -44,6 +45,7 @@ make help                         # all targets
 | Duplicate / delete | `Ctrl+D` / `Del` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
 | Pan / zoom | drag empty space or right/middle drag · mouse wheel · `F` to fit |
+| Arrow floor | Floor buttons in the inspector, or `L` to cycle Ground → 1 → 2 → 3 |
 | Views | `1` top · `2` split · `3` 3D |
 | Save | `Ctrl+S` |
 

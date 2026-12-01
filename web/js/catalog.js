@@ -132,14 +132,64 @@ function cubeGate(size, bar, { cols = 1, rows = 1 } = {}) {
   return { parts, snaps };
 }
 
+// Race-order arrows. They point toward local -z (the direction of the rotation
+// handle), lie flat, and are placed at a floor level by the editor.
+//   kind 'straight' : centered on its middle
+//   kind 'turn'     : starts at the origin heading -z and turns 90° right (+x)
+//   kind 'dive'     : straight arrow pitched down by 45°
+function arrow(kind, len, k = 1) {
+  const sw = 0.15 * k, hw = 0.45 * k, hl = 0.4 * k, t = 0.03 * k;
+  const parts = [];
+  if (kind === 'turn') {
+    const R = len / 2;
+    parts.push({ k: 'ring', R, tube: sw / 2, arc: Math.PI / 2, p: [R, 0, 0], r: [Math.PI / 2, 0, Math.PI], m: 'main' });
+    parts.push({ k: 'poly', pts: [[R, -R - hw / 2], [R + hl, -R], [R, -R + hw / 2]], t, p: [0, 0, 0], m: 'main' });
+    return { parts, snaps: [[0, 0]], annotation: true, flippable: true };
+  }
+  const pitch = kind === 'dive' ? -Math.PI / 4 : 0;
+  const rot = (p) => [p[0], p[1] * Math.cos(pitch) - p[2] * Math.sin(pitch), p[1] * Math.sin(pitch) + p[2] * Math.cos(pitch)];
+  const shaft = len - hl;
+  parts.push({ k: 'box', s: [sw, t, shaft], p: rot([0, 0, len / 2 - shaft / 2]), r: [pitch, 0, 0], m: 'main' });
+  parts.push({ k: 'poly', pts: [[-hw / 2, -len / 2 + hl], [0, -len / 2], [hw / 2, -len / 2 + hl]], t, p: [0, 0, 0], r: [pitch, 0, 0], m: 'main' });
+  return { parts, snaps: [[0, 0]], annotation: true };
+}
+
+// Hedge: a thin billboard-style panel between two posts with feet, lying along x.
+function hedge(len, height, { thick = 0.03, gap = 0.1, poleRad = 0.025, feet = 0.5 } = {}) {
+  const hl = len / 2, panelH = height - gap;
+  const parts = [{ k: 'box', s: [len, panelH, thick], p: [0, gap + panelH / 2, 0], m: 'main' }];
+  for (const sx of [-1, 1]) {
+    const x = sx * (hl + poleRad);
+    parts.push({ k: 'cyl', rad: poleRad, h: height, p: [x, height / 2, 0], m: 'pole' });
+    parts.push({ k: 'box', s: [poleRad * 2, Math.max(0.01, poleRad), feet], p: [x, poleRad / 2, 0], m: 'foot' });
+  }
+  const end = hl + poleRad * 2;
+  return { parts, snaps: [[-end, 0], [end, 0], [0, 0]] };
+}
+
 function withExtra(base, extra) {
   return { ...base, parts: [...base.parts, ...extra] };
 }
 
 // ---------------------------------------------------------------- MultiGP ---
 const G5 = 5 * FT; // 1.524 m standard opening
+const G7 = 7 * FT; // 2.134 m large opening
 const MGP = { ow: G5, oh: G5, bw: 0.25, bd: 0.04 };
+const MGP_CUBE = G5 + 0.1; // edge center-to-center, so each face opens 5'×5'
 const mgpGate = frame(MGP);
+
+// Floor heights (m) for arrows: ground, then the center of each ladder opening.
+const MGP_LEVELS = [0.03, G5 / 2, G5 + 0.25 + G5 / 2, 2 * (G5 + 0.25) + G5 / 2];
+const TINY_LEVELS = [0.01, 0.04 + 0.21, 0.04 + 0.46 + 0.21, 0.04 + 0.92 + 0.21];
+
+function arrowTypes(set, prefix, len, k, levels) {
+  const color = '#00b8d4';
+  return [
+    { id: `${prefix}-arrow`, set, name: 'Arrow', color, desc: 'Race order: fly this way', levels, ...arrow('straight', len, k) },
+    { id: `${prefix}-arrow-turn`, set, name: 'Turn arrow', color, desc: 'Race order: 90° turn, can be flipped', levels, ...arrow('turn', len, k) },
+    { id: `${prefix}-arrow-dive`, set, name: 'Dive arrow', color, desc: 'Race order: dive down through', levels, ...arrow('dive', len, k) },
+  ];
+}
 
 export const SETS = [
   { id: 'multigp', name: 'MultiGP', field: { w: 40, h: 25 }, grid: 0.5 },
@@ -153,14 +203,24 @@ export const TYPES = [
     ...mgpGate,
   },
   {
-    id: 'mgp-startfinish', set: 'multigp', name: 'Start / Finish gate', color: '#212121',
-    desc: 'Standard 5\'×5\' gate used as start/finish line',
-    ...mgpGate,
+    id: 'mgp-gate7', set: 'multigp', name: 'Gate 7\'×7\'', color: '#c62828',
+    desc: 'Large gate, 2.13 × 2.13 m opening',
+    ...frame({ ...MGP, ow: G7, oh: G7 }),
   },
   {
-    id: 'mgp-double', set: 'multigp', name: 'Double gate', color: '#1e88e5',
+    id: 'mgp-double', set: 'multigp', name: 'Double gate, side by side', color: '#1e88e5',
     desc: 'Two 5\'×5\' openings side by side',
     ...frame({ ...MGP, cols: 2 }),
+  },
+  {
+    id: 'mgp-double-v', set: 'multigp', name: 'Double gate, stacked', color: '#3949ab',
+    desc: 'Two 5\'×5\' openings stacked',
+    ...frame({ ...MGP, rows: 2 }),
+  },
+  {
+    id: 'mgp-triple', set: 'multigp', name: 'Triple gate, side by side', color: '#0288d1',
+    desc: 'Three 5\'×5\' openings side by side',
+    ...frame({ ...MGP, cols: 3 }),
   },
   {
     id: 'mgp-ladder', set: 'multigp', name: 'Ladder (3 high)', color: '#fb8c00',
@@ -196,6 +256,27 @@ export const TYPES = [
     ...flag({ poleH: 2.6, fabW: 1 * FT, fabH: 5 * FT, poleRad: 0.025, base: 0.6 }),
   },
   {
+    id: 'mgp-cube', set: 'multigp', name: 'Cube', color: '#fdd835',
+    desc: '5\'×5\' openings on every face',
+    ...cubeGate(MGP_CUBE, 0.1),
+  },
+  {
+    id: 'mgp-doublecube', set: 'multigp', name: 'Double cube', color: '#ec407a',
+    desc: 'Two 5\' cubes stacked, ≈ 3.3 m tall',
+    ...cubeGate(MGP_CUBE, 0.1, { rows: 2 }),
+  },
+  {
+    id: 'mgp-triplecube', set: 'multigp', name: 'Triple cube', color: '#7cb342',
+    desc: 'Three 5\' cubes stacked, ≈ 4.9 m tall',
+    ...cubeGate(MGP_CUBE, 0.1, { rows: 3 }),
+  },
+
+  {
+    id: 'mgp-hedge', set: 'multigp', name: 'Hedge', color: '#2e7d32',
+    desc: 'Billboard panel, 2 m long, 1 m tall',
+    ...hedge(2, 1),
+  },
+  {
     id: 'mgp-pad', set: 'multigp', name: 'Launch pad', color: '#546e7a',
     desc: '60 × 60 cm start pad',
     ...pad(0.6),
@@ -205,7 +286,6 @@ export const TYPES = [
     desc: 'Marker cone, 45 cm',
     ...cone(0.15, 0.45),
   },
-
   // ------------------------------------------------------- RaceGOW / Tiny ---
   // Approximate tiny-whoop sizes – adjust to match your own kit.
   {
@@ -264,6 +344,11 @@ export const TYPES = [
     ...flag({ poleH: 0.7, fabW: 0.12, fabH: 0.35, poleRad: 0.006, base: 0.15 }),
   },
   {
+    id: 'tw-hedge', set: 'racegow', name: 'Tiny hedge', color: '#2e7d32',
+    desc: 'Billboard panel, 50 cm long, 20 cm tall',
+    ...hedge(0.5, 0.2, { thick: 0.005, gap: 0.02, poleRad: 0.006, feet: 0.12 }),
+  },
+  {
     id: 'tw-pad', set: 'racegow', name: 'Tiny launch pad', color: '#546e7a',
     desc: '15 × 15 cm start pad',
     ...pad(0.15, 0.005),
@@ -273,9 +358,18 @@ export const TYPES = [
     desc: 'Marker cone, 10 cm',
     ...cone(0.04, 0.1),
   },
+
+  // ------------------------------------------------------ Race-order arrows ---
+  // levels: arrow height for Ground / floor 1 / 2 / 3, i.e. the centers of the
+  // openings of a 3-high ladder of that set.
+  ...arrowTypes('multigp', 'mgp', 1.4, 1, MGP_LEVELS),
+  ...arrowTypes('racegow', 'tw', 0.42, 0.3, TINY_LEVELS),
 ];
 
 export const TYPE_BY_ID = Object.fromEntries(TYPES.map((t) => [t.id, t]));
+
+// Types that were removed or renamed, mapped to what replaces them when a track is loaded.
+export const TYPE_ALIASES = { 'mgp-startfinish': 'mgp-gate' };
 
 export const PALETTE = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#00897b', '#1e88e5', '#3949ab', '#8e24aa', '#ec407a', '#212121', '#f5f5f5', '#546e7a'];
 

@@ -1,4 +1,4 @@
-import { SETS, TYPES, TYPE_BY_ID, PALETTE } from './catalog.js';
+import { SETS, TYPES, TYPE_BY_ID, TYPE_ALIASES, PALETTE } from './catalog.js';
 import { drawThumbnail, normAngle } from './geom.js';
 import { TopView, renderScene } from './topview.js';
 import { View3D } from './view3d.js';
@@ -30,11 +30,14 @@ function sanitizeTrack(t) {
   out.grid = +t.grid || out.grid;
   let id = 1;
   out.elements = t.elements
+    .map((e) => (TYPE_ALIASES[e.type] ? { ...e, type: TYPE_ALIASES[e.type] } : e))
     .filter((e) => TYPE_BY_ID[e.type])
     .map((e) => ({
       id: id++, type: e.type, x: +e.x || 0, y: +e.y || 0, rot: normAngle(+e.rot || 0),
       color: /^#[0-9a-f]{6}$/i.test(e.color) ? e.color : TYPE_BY_ID[e.type].color,
       label: String(e.label ?? ''),
+      ...(TYPE_BY_ID[e.type].levels ? { level: [0, 1, 2, 3].includes(e.level) ? e.level : 1 } : {}),
+      ...(TYPE_BY_ID[e.type].flippable ? { flip: !!e.flip } : {}),
     }));
   return out;
 }
@@ -105,6 +108,13 @@ const app = {
       y = Math.round(y / g) * g;
     }
     const el = { id: this.nextId(), type: typeId, x: round3(x), y: round3(y), rot: normAngle(rot), color: t.color, label: '' };
+    if (t.annotation) {
+      // race-order arrow: next number, on the same floor as the last arrow placed
+      const last = this.track.elements.filter(isArrow).at(-1);
+      el.label = String(this.nextOrder());
+      el.level = last?.level ?? 1;
+      if (t.flippable) el.flip = false;
+    }
     this.track.elements.push(el);
     this.selection = new Set([el.id]);
     this.changed();
@@ -119,13 +129,42 @@ const app = {
     this.changed();
   },
 
+  nextOrder() {
+    return this.track.elements.filter(isArrow).reduce((m, e) => Math.max(m, parseInt(e.label, 10) || 0), 0) + 1;
+  },
+
+  setLevel(level) {
+    const arrows = this.selectedElements().filter(isArrow);
+    if (!arrows.length) return;
+    this.checkpoint();
+    for (const e of arrows) e.level = level;
+    this.changed();
+  },
+
+  cycleLevel() {
+    const arrows = this.selectedElements().filter(isArrow);
+    if (arrows.length) this.setLevel(((arrows[0].level ?? 1) + 1) % 4);
+  },
+
+  flipSelected() {
+    const els = this.selectedElements().filter((e) => TYPE_BY_ID[e.type].flippable);
+    if (!els.length) return;
+    this.checkpoint();
+    for (const e of els) e.flip = !e.flip;
+    this.changed();
+  },
+
   duplicateSelected() {
     const els = this.selectedElements();
     if (!els.length) return;
     this.checkpoint();
     const off = Math.max(this.track.grid * 2, Math.min(this.track.field.w, this.track.field.h) / 20);
     let id = this.nextId();
-    const copies = els.map((e) => ({ ...e, id: id++, x: round3(e.x + off), y: round3(e.y + off) }));
+    let order = this.nextOrder();
+    const copies = els.map((e) => ({
+      ...e, id: id++, x: round3(e.x + off), y: round3(e.y + off),
+      ...(isArrow(e) ? { label: String(order++) } : {}),
+    }));
     this.track.elements.push(...copies);
     this.selection = new Set(copies.map((c) => c.id));
     this.changed();
@@ -153,6 +192,7 @@ const app = {
 };
 
 function round3(v) { return Math.round(v * 1000) / 1000; }
+function isArrow(e) { return !!TYPE_BY_ID[e.type]?.annotation; }
 
 let msgTimer;
 function flash(text, isError = false) {
@@ -208,7 +248,15 @@ function thumb(typeId, color, w, h) {
 function renderPalette() {
   const box = $('paletteItems');
   box.innerHTML = '';
+  let inArrows = false;
   for (const t of TYPES.filter((t) => t.set === ui.set)) {
+    if (t.annotation && !inArrows) {
+      inArrows = true;
+      const h = document.createElement('div');
+      h.className = 'items-head';
+      h.innerHTML = 'Race order<small>Arrows are numbered as you place them</small>';
+      box.appendChild(h);
+    }
     const d = document.createElement('div');
     d.className = 'item';
     d.draggable = true;
@@ -258,7 +306,9 @@ function renderInspector() {
         <label>X (m) <input type="number" data-f="x" step="${app.track.grid}"></label>
         <label>Y (m) <input type="number" data-f="y" step="${app.track.grid}"></label>
         <label>Rotation (°) <input type="number" data-f="rot" step="${ui.rotStep}"></label>
-        <label>Label <input type="text" data-f="label" maxlength="12" placeholder="e.g. G1"></label>`;
+        ${isArrow(els[0])
+          ? '<label>Order <input type="number" data-f="label" min="1" step="1"></label>'
+          : '<label>Label <input type="text" data-f="label" maxlength="12" placeholder="e.g. G1"></label>'}`;
       box.appendChild(form);
       for (const inp of form.querySelectorAll('input')) {
         inp.onchange = () => {
@@ -266,13 +316,41 @@ function renderInspector() {
           if (!el) return;
           app.checkpoint();
           const f = inp.dataset.f;
-          if (f === 'label') el.label = inp.value.trim();
+          if (f === 'label') el.label = isArrow(el) ? String(Math.max(1, parseInt(inp.value, 10) || 1)) : inp.value.trim();
           else if (f === 'rot') el.rot = normAngle(+inp.value || 0);
           else el[f] = round3(+inp.value || 0);
           app.changed();
         };
       }
     }
+    // floor level (and mirroring) for race-order arrows
+    const arrowTypes = els.filter(isArrow).map((e) => TYPE_BY_ID[e.type]);
+    if (arrowTypes.length) {
+      const levels = arrowTypes[0].levels;
+      const lv = document.createElement('div');
+      lv.className = 'field-row';
+      lv.innerHTML = `<span class="field-label">Floor <kbd>L</kbd></span>
+        <div class="seg levels">${['Ground', '1', '2', '3'].map((n, i) =>
+          `<button data-level="${i}" title="${levels[i].toFixed(2)} m high">${n}</button>`).join('')}</div>`;
+      lv.onclick = (e) => {
+        const b = e.target.closest('button[data-level]');
+        if (b) app.setLevel(+b.dataset.level);
+      };
+      box.appendChild(lv);
+      if (arrowTypes.some((t) => t.flippable)) {
+        const fl = document.createElement('div');
+        fl.className = 'field-row';
+        fl.innerHTML = `<span class="field-label">Turn</span>
+          <div class="seg levels"><button data-flip="0">Right</button><button data-flip="1">Left</button></div>`;
+        fl.onclick = (e) => {
+          const b = e.target.closest('button[data-flip]');
+          const el = app.selectedElements().find((x) => TYPE_BY_ID[x.type].flippable);
+          if (b && el && !!el.flip !== (b.dataset.flip === '1')) app.flipSelected();
+        };
+        box.appendChild(fl);
+      }
+    }
+
     const sw = document.createElement('div');
     sw.className = 'swatches';
     for (const c of PALETTE) {
@@ -321,6 +399,14 @@ function renderInspector() {
   } else {
     h.textContent = `${els.length} elements selected`;
   }
+  const firstArrow = els.find(isArrow);
+  for (const b of box.querySelectorAll('button[data-level]')) {
+    b.classList.toggle('on', !!firstArrow && els.filter(isArrow).every((e) => (e.level ?? 1) === +b.dataset.level));
+  }
+  const firstFlip = els.find((e) => TYPE_BY_ID[e.type].flippable);
+  for (const b of box.querySelectorAll('button[data-flip]')) {
+    b.classList.toggle('on', !!firstFlip && !!firstFlip.flip === (b.dataset.flip === '1'));
+  }
   const colors = new Set(els.map((e) => e.color));
   for (const b of box.querySelectorAll('.swatch')) b.classList.toggle('on', colors.size === 1 && colors.has(b.dataset.c));
   const custom = box.querySelector('input[type=color]');
@@ -338,7 +424,7 @@ function setColor(c) {
 // -------------------------------------------------------------- BOM list ---
 function bomData() {
   const rows = [];
-  for (const t of TYPES) {
+  for (const t of TYPES.filter((t) => !t.annotation)) {
     const els = app.track.elements.filter((e) => e.type === t.id);
     if (!els.length) continue;
     const colors = new Map();
@@ -575,7 +661,7 @@ async function exportTopPNG() {
   const mapW = Math.round(field.w * k + margin * 2), mapH = Math.round(field.h * k + margin * 2);
   const rows = bomData();
   const legendW = 380, titleH = 64, rowH = 56;
-  const legendH = 70 + rows.length * rowH + 40;
+  const legendH = 70 + rows.length * rowH + 40 + (app.track.elements.some(isArrow) ? 80 : 0);
   const W = mapW + legendW, H = titleH + Math.max(mapH, legendH);
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
@@ -647,6 +733,13 @@ async function exportTopPNG() {
   ctx.textAlign = 'right';
   ctx.fillText(String(rows.reduce((s, r) => s + r.count, 0)), W - 24, y + 4);
   ctx.textAlign = 'left';
+  const arrows = app.track.elements.filter(isArrow).length;
+  if (arrows) {
+    ctx.font = '400 13px Inter, sans-serif';
+    ctx.fillStyle = '#737373';
+    ctx.fillText(`${arrows} numbered arrows show the race order`, lx, y + 40);
+    ctx.fillText('F2, F3: through that floor of a ladder · G: on the ground', lx, y + 60);
+  }
 
   download(c.toDataURL('image/png'), fileBase() + '-top.png');
 }
@@ -668,7 +761,7 @@ function exportCSV() {
     const set = SETS.find((s) => s.id === r.type.set).name;
     for (const [c, n] of r.colors) lines.push([set, r.type.name, c, n]);
   }
-  lines.push(['', 'Total', '', app.track.elements.length]);
+  lines.push(['', 'Total', '', bomData().reduce((s, r) => s + r.count, 0)]);
   const csv = lines.map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
   download(URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), fileBase() + '-elements.csv');
 }
@@ -710,6 +803,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'delete' || k === 'backspace') { e.preventDefault(); app.deleteSelected(); }
   else if (k === 'r' || k === 'e') app.rotateSelected(e.shiftKey ? -ui.rotStep : ui.rotStep);
   else if (k === 'q') app.rotateSelected(-ui.rotStep);
+  else if (k === 'l') app.cycleLevel();
   else if (k === 'escape') app.select([]);
   else if (k === 'f') topView.fit();
   else if (k === '1') setView('top');
@@ -730,3 +824,4 @@ app.changed();
 
 // Handy for debugging from the browser console.
 window.app = app;
+window.view3d = view3d;

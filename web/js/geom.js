@@ -32,6 +32,11 @@ function primPointSets(pr) {
     }
     if (pr.k === 'cone') pts.push([0, pr.h / 2, 0]);
     local.push(pts);
+  } else if (pr.k === 'poly') {
+    // flat polygon in the XZ plane, `t` thick
+    const pts = [];
+    for (const [x, z] of pr.pts) pts.push([x, -pr.t / 2, z], [x, pr.t / 2, z]);
+    local.push(pts);
   } else if (pr.k === 'ring') {
     const arc = pr.arc ?? Math.PI * 2;
     const n = Math.max(6, Math.round((arc / (Math.PI * 2)) * 24));
@@ -68,9 +73,32 @@ export function typeShapes(typeId) {
   return shapes;
 }
 
+// Height at which an element floats (race-order arrows sit on a floor level).
+export function elementElevation(el) {
+  const levels = TYPE_BY_ID[el.type]?.levels;
+  return levels ? levels[el.level ?? 1] ?? 0 : 0;
+}
+
+// Top of an element's geometry, in local coordinates.
+export function typeTop(typeId) {
+  let top = 0;
+  for (const sh of typeShapes(typeId)) for (const p of sh.pts) top = Math.max(top, p[1]);
+  return top;
+}
+
+// Short text drawn next to an element: its label, plus the floor for arrows.
+export function displayLabel(el) {
+  if (!el.label) return '';
+  if (!TYPE_BY_ID[el.type]?.levels) return el.label;
+  const lv = el.level ?? 1;
+  return lv === 1 ? el.label : `${el.label} · ${lv === 0 ? 'G' : 'F' + lv}`;
+}
+
 // Yaw convention: rot in degrees, clockwise when seen from above (top view, y down).
 // Matches three.js group.rotation.y = -rad(rot).
+// el.flip mirrors the element left/right (local x), e.g. a left-hand turn arrow.
 export function localToWorld2D(el, lx, lz, rot = el.rot) {
+  if (el.flip) lx = -lx;
   const phi = -rad(rot);
   const c = Math.cos(phi), s = Math.sin(phi);
   return [el.x + lx * c + lz * s, el.y - lx * s + lz * c];

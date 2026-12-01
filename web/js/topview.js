@@ -2,7 +2,7 @@
 import { TYPE_BY_ID } from './catalog.js';
 import {
   elementPolygons, elementHull, snapPoints, distToPoly, materialColor,
-  angleDiff, normAngle, typeShapes,
+  angleDiff, normAngle, typeShapes, displayLabel, localToWorld2D,
 } from './geom.js';
 
 const ACCENT = '#2563eb';
@@ -117,8 +117,10 @@ export function renderScene(ctx, cam, W, H, track, opts = {}) {
     ctx.restore();
   };
 
-  // elements
-  for (const el of track.elements) {
+  // elements, with race-order arrows on top of the gates they go through
+  const isArrow = (el) => !!TYPE_BY_ID[el.type]?.annotation;
+  const ordered = [...track.elements.filter((e) => !isArrow(e)), ...track.elements.filter(isArrow)];
+  for (const el of ordered) {
     drawShapes(el);
     if (selection.has(el.id)) drawOutline(el);
   }
@@ -135,16 +137,27 @@ export function renderScene(ctx, cam, W, H, track, opts = {}) {
     ctx.font = `500 ${12 * fontScale}px "JetBrains Mono", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const el of track.elements) {
-      if (!el.label) continue;
-      const x = X(el.x), y = Y(el.y);
-      const w = ctx.measureText(el.label).width + 8;
-      ctx.fillStyle = 'rgba(20,20,21,0.85)';
+    for (const el of ordered) {
+      const text = displayLabel(el);
+      if (!text) continue;
+      let [wx, wy] = [el.x, el.y];
+      if (isArrow(el)) {
+        // badge just behind the arrow's tail (arrows point toward local -z)
+        let zmax = 0;
+        for (const sh of typeShapes(el.type)) for (const p of sh.pts) zmax = Math.max(zmax, p[2]);
+        const a = localToWorld2D(el, 0, zmax), b = localToWorld2D(el, 0, zmax + 1);
+        const off = 14 * fontScale / s;
+        [wx, wy] = [a[0] + (b[0] - a[0]) * off, a[1] + (b[1] - a[1]) * off];
+      }
+      const x = X(wx), y = Y(wy);
+      const w = Math.max(18 * fontScale, ctx.measureText(text).width + 8 * fontScale);
+      ctx.fillStyle = isArrow(el) ? el.color : 'rgba(20,20,21,0.85)';
       ctx.beginPath();
-      ctx.roundRect(x - w / 2, y - 9 * fontScale, w, 18 * fontScale, 4);
+      ctx.roundRect(x - w / 2, y - 9 * fontScale, w, 18 * fontScale, 9 * fontScale);
       ctx.fill();
+      if (isArrow(el)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke(); }
       ctx.fillStyle = '#fff';
-      ctx.fillText(el.label, x, y);
+      ctx.fillText(text, x, y + 0.5);
     }
   }
 

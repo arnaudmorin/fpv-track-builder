@@ -122,10 +122,10 @@ button.toggle[aria-pressed=true] .icon { color: var(--text); }
 
 .tabs { margin-bottom: 16px; }
 .tabs button { flex: 1; padding: 0 8px; }
-.items { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 104px; gap: 8px; }
+.items { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .item {
   display: flex; flex-direction: column; align-items: center; gap: 4px;
-  padding: 8px 4px;
+  height: 104px; padding: 8px 4px;
   background: var(--card); border: 1px solid var(--line); border-radius: 10px;
   cursor: grab; user-select: none; text-align: center; font-size: 12px; line-height: 16px; color: var(--text-2);
   transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
@@ -133,6 +133,11 @@ button.toggle[aria-pressed=true] .icon { color: var(--text); }
 .item:hover { background: var(--raised); border-color: var(--line-strong); color: var(--text); }
 .item:active { cursor: grabbing; }
 .item canvas { width: 64px; height: 48px; }
+.items-head { grid-column: 1 / -1; margin: 16px 0 4px; font-size: 13px; line-height: 20px; font-weight: 500; }
+.items-head small { display: block; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--muted); }
+.field-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.field-label { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; line-height: 16px; }
+.seg.levels button { padding: 0 8px; }
 .hint { color: var(--muted); font-size: 12px; line-height: 16px; margin: 16px 0 0; }
 
 /* views */
