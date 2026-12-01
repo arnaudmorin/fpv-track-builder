@@ -17,9 +17,9 @@ Everything (including three.js) is embedded in the binary, so it works offline a
 
 ```sh
 go build -o fpv-track-builder .
-./fpv-track-builder            # http://127.0.0.1:8080
+./fpv-track-builder            # http://127.0.0.1:8082
 ./fpv-track-builder -open      # also opens your browser
-./fpv-track-builder -addr 0.0.0.0:8080 -data ~/tracks   # reachable from your LAN, custom folder
+./fpv-track-builder -addr 0.0.0.0:8082 -data ~/tracks   # reachable from your LAN, custom folder
 ```
 
 Or simply `go run .`
@@ -27,9 +27,9 @@ Or simply `go run .`
 With make:
 
 ```sh
-make run                          # build + serve on 127.0.0.1:8080
+make run                          # build + serve on 127.0.0.1:8082
 make open                         # same, and open the browser
-make run ADDR=0.0.0.0:8080 DATA=~/tracks
+make run ADDR=0.0.0.0:8082 DATA=~/tracks
 make dist                         # binaries for Linux/macOS/Windows in dist/
 make help                         # all targets
 ```
@@ -38,7 +38,7 @@ make help                         # all targets
 
 ```sh
 docker compose up -d --build      # or: make up
-# open http://localhost:8080
+# open http://localhost:8082
 FPV_PORT=9000 docker compose up -d   # use another host port
 docker compose down               # or: make down (tracks are kept)
 ```

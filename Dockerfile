@@ -16,7 +16,7 @@ COPY --from=build /out/fpv-track-builder /fpv-track-builder
 # tracks are stored here; owned by the non-root user so a named volume is writable
 COPY --from=build --chown=65532:65532 /out/data /data
 VOLUME ["/data"]
-EXPOSE 8080
+EXPOSE 8082
 USER nonroot:nonroot
 ENTRYPOINT ["/fpv-track-builder"]
-CMD ["-addr", "0.0.0.0:8080", "-data", "/data"]
+CMD ["-addr", "0.0.0.0:8082", "-data", "/data"]

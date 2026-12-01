@@ -1,5 +1,5 @@
 BINARY  := fpv-track-builder
-ADDR    ?= 127.0.0.1:8080
+ADDR    ?= 127.0.0.1:8082
 DATA    ?= tracks
 DIST    := dist
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64

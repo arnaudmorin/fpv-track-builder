@@ -143,7 +143,7 @@ func openBrowser(url string) {
 }
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:8080", "listen address (use 0.0.0.0:8080 to expose on your LAN)")
+	addr := flag.String("addr", "127.0.0.1:8082", "listen address (use 0.0.0.0:8082 to expose on your LAN)")
 	dataDir := flag.String("data", "tracks", "directory where saved tracks are stored")
 	open := flag.Bool("open", false, "open the editor in the default browser")
 	healthcheck := flag.String("healthcheck", "", "probe this URL and exit 0 if it answers 200 (for container health checks)")
