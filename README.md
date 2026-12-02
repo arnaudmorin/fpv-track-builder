@@ -64,6 +64,7 @@ site data deletes them, so export important tracks with Export › Track file.
 | Duplicate / delete | `Ctrl+D` / `Del` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
 | Pan / zoom | drag empty space or right/middle drag · mouse wheel · `F` to fit |
+| Insert an arrow mid-track | select the arrow before it, then add the new one: the following arrows are renumbered (also when you delete one) |
 | Arrow floor | Floor buttons in the inspector, or `L` to cycle Ground → 1 → 2 → 3 |
 | Views | `1` top · `2` split · `3` 3D |
 | Save | `Ctrl+S` |

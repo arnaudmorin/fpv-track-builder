@@ -109,10 +109,11 @@ const app = {
     }
     const el = { id: this.nextId(), type: typeId, x: round3(x), y: round3(y), rot: normAngle(rot), color: t.color, label: '' };
     if (t.annotation) {
-      // race-order arrow: next number, on the same floor as the last arrow placed
-      const last = this.track.elements.filter(isArrow).at(-1);
-      el.label = String(this.nextOrder());
-      el.level = last?.level ?? 1;
+      // race-order arrow: numbered right after the selected arrow (or last), on the same floor
+      const prev = this.selectedElements().filter(isArrow).sort(byOrder).at(-1)
+        ?? this.track.elements.filter(isArrow).at(-1);
+      el.label = String(this.makeRoomForArrows(1));
+      el.level = prev?.level ?? 1;
       if (t.flippable) el.flip = false;
     }
     this.track.elements.push(el);
@@ -124,13 +125,41 @@ const app = {
   deleteSelected() {
     if (!this.selection.size) return;
     this.checkpoint();
+    const removed = this.selectedElements().filter(isArrow).map(orderOf);
     this.track.elements = this.track.elements.filter((e) => !this.selection.has(e.id));
+    // close the gaps in the race order, except for numbers another arrow still uses
+    const arrows = this.track.elements.filter(isArrow);
+    const used = new Set(arrows.map(orderOf));
+    const freed = [...new Set(removed)].filter((n) => n > 0 && !used.has(n));
+    let renumbered = false;
+    for (const e of arrows) {
+      const n = orderOf(e);
+      const shift = freed.filter((f) => f < n).length;
+      if (shift) { e.label = String(n - shift); renumbered = true; }
+    }
+    if (renumbered) flash('Following arrows renumbered');
     this.selection = new Set();
     this.changed();
   },
 
   nextOrder() {
-    return this.track.elements.filter(isArrow).reduce((m, e) => Math.max(m, parseInt(e.label, 10) || 0), 0) + 1;
+    return this.track.elements.filter(isArrow).reduce((m, e) => Math.max(m, orderOf(e)), 0) + 1;
+  },
+
+  // Returns the first number for `count` new arrows: right after the selected
+  // arrow, pushing the following ones back if needed, or at the end of the track
+  // when no arrow is selected.
+  makeRoomForArrows(count) {
+    const selected = this.selectedElements().filter(isArrow);
+    if (!selected.length) return this.nextOrder();
+    const first = Math.max(...selected.map(orderOf)) + 1;
+    const following = this.track.elements.filter((e) => isArrow(e) && orderOf(e) >= first);
+    const shift = first + count - Math.min(...following.map(orderOf));
+    if (shift > 0) {
+      for (const e of following) e.label = String(orderOf(e) + shift);
+      flash(`Arrows after ${first - 1} renumbered`);
+    }
+    return first;
   },
 
   setLevel(level) {
@@ -160,10 +189,12 @@ const app = {
     this.checkpoint();
     const off = Math.max(this.track.grid * 2, Math.min(this.track.field.w, this.track.field.h) / 20);
     let id = this.nextId();
-    let order = this.nextOrder();
+    // copies keep the race order of the originals, whatever order they were placed in
+    const arrows = els.filter(isArrow).sort(byOrder);
+    const order = arrows.length ? this.makeRoomForArrows(arrows.length) : 0;
     const copies = els.map((e) => ({
       ...e, id: id++, x: round3(e.x + off), y: round3(e.y + off),
-      ...(isArrow(e) ? { label: String(order++) } : {}),
+      ...(isArrow(e) ? { label: String(order + arrows.indexOf(e)) } : {}),
     }));
     this.track.elements.push(...copies);
     this.selection = new Set(copies.map((c) => c.id));
@@ -193,6 +224,8 @@ const app = {
 
 function round3(v) { return Math.round(v * 1000) / 1000; }
 function isArrow(e) { return !!TYPE_BY_ID[e.type]?.annotation; }
+function orderOf(e) { return parseInt(e.label, 10) || 0; }
+function byOrder(a, b) { return orderOf(a) - orderOf(b); }
 
 let msgTimer;
 function flash(text, isError = false) {
@@ -254,7 +287,7 @@ function renderPalette() {
       inArrows = true;
       const h = document.createElement('div');
       h.className = 'items-head';
-      h.innerHTML = 'Race order<small>Arrows are numbered as you place them</small>';
+      h.innerHTML = 'Race order<small>Select an arrow to insert the next one after it</small>';
       box.appendChild(h);
     }
     const d = document.createElement('div');
