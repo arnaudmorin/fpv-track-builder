@@ -9,7 +9,7 @@ A small local web app (single Go binary) for designing FPV drone race tracks.
 - **Race-order arrows** (straight, turn left/right, dive) in MultiGP and tiny sizes, numbered automatically, placed on the ground or at floor 1, 2 or 3 (the openings of a 3-high ladder); they are not counted in the element list
 - Live **element list** (counts per type and per color)
 - Export the **top view as PNG** (with element list and scale bar), the **3D view as PNG**, the list as **CSV**, and the track as **JSON**
-- Save / open tracks on disk (`./tracks/*.json`), import a JSON file from the Open dialog, plus autosave in the browser
+- Tracks are saved **only in your browser** (Save / Open, plus autosave of the current track); the server stores nothing. Use Export › Track file to back up or share a track as JSON, and Open › Import JSON file to load it
 
 Everything (including three.js) is embedded in the binary, so it works offline at the field.
 
@@ -19,7 +19,7 @@ Everything (including three.js) is embedded in the binary, so it works offline a
 go build -o fpv-track-builder .
 ./fpv-track-builder            # http://127.0.0.1:8082
 ./fpv-track-builder -open      # also opens your browser
-./fpv-track-builder -addr 0.0.0.0:8082 -data ~/tracks   # reachable from your LAN, custom folder
+./fpv-track-builder -addr 0.0.0.0:8082   # reachable from your LAN
 ```
 
 Or simply `go run .`
@@ -29,7 +29,7 @@ With make:
 ```sh
 make run                          # build + serve on 127.0.0.1:8082
 make open                         # same, and open the browser
-make run ADDR=0.0.0.0:8082 DATA=~/tracks
+make run ADDR=0.0.0.0:8082
 make dist                         # binaries for Linux/macOS/Windows in dist/
 make help                         # all targets
 ```
@@ -40,14 +40,18 @@ make help                         # all targets
 docker compose up -d --build      # or: make up
 # open http://localhost:8082
 FPV_PORT=9000 docker compose up -d   # use another host port
-docker compose down               # or: make down (tracks are kept)
+docker compose down               # or: make down
 ```
 
-Tracks are saved in the `tracks` named volume (`/data` in the container).
-The image is distroless and runs as a non-root user with a read-only root filesystem.
-To keep the JSON files in a folder you can see instead, replace `tracks:/data` with
-`./tracks:/data` in `docker-compose.yml` and make that folder writable by uid 65532
-(`mkdir -p tracks && sudo chown 65532:65532 tracks`).
+The container only serves the page: tracks stay in each user's browser, so there
+is no volume to manage. The image is distroless and runs as a non-root user with a
+read-only root filesystem.
+
+## Where tracks are stored
+
+Saved tracks live in the browser's local storage, per browser and per address
+(`localhost:8082` and `127.0.0.1:8082` count as different sites). Clearing the
+site data deletes them, so export important tracks with Export › Track file.
 
 ## Controls
 

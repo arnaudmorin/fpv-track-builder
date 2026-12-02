@@ -7,11 +7,8 @@ services:
     ports:
       # change the left side to use another host port, e.g. "9000:8082", or set FPV_PORT
       - "${FPV_PORT:-8082}:8082"
-    volumes:
-      # saved tracks (JSON files) survive restarts and rebuilds
-      - tracks:/data
     healthcheck:
-      test: ["CMD", "/fpv-track-builder", "-healthcheck", "http://127.0.0.1:8082/api/tracks"]
+      test: ["CMD", "/fpv-track-builder", "-healthcheck", "http://127.0.0.1:8082/"]
       interval: 30s
       timeout: 5s
       start_period: 5s
@@ -21,6 +18,3 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-
-volumes:
-  tracks:

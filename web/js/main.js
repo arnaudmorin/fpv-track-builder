@@ -570,71 +570,80 @@ $('btnNew').onclick = () => {
   dlg.showModal();
 };
 
-async function api(method, path, body) {
-  const r = await fetch(path, { method, body, headers: body ? { 'Content-Type': 'application/json' } : {} });
-  if (!r.ok) throw new Error((await r.text()).trim() || r.statusText);
-  return r.status === 204 ? null : r.json();
+// Saved tracks live only in this browser (localStorage), keyed by name.
+const LIBRARY_KEY = 'fpv-track-builder:library';
+function readLibrary() {
+  const lib = loadJSON(LIBRARY_KEY);
+  return lib && typeof lib === 'object' ? lib : {};
+}
+function writeLibrary(lib) {
+  try {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(lib));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-async function saveToServer() {
-  let name = $('trackName').value.trim();
+function saveTrack() {
+  const name = $('trackName').value.trim();
   if (!name) {
     $('trackName').focus();
     flash('Give the track a name first', true);
     return;
   }
   app.track.name = name;
-  try {
-    await api('PUT', '/api/tracks/' + encodeURIComponent(name), JSON.stringify(app.track, null, 2));
-    flash(`Saved "${name}"`);
-  } catch (err) {
-    flash('Save failed: ' + err.message, true);
-  }
+  const lib = readLibrary();
+  lib[name] = { modified: new Date().toISOString(), track: JSON.parse(JSON.stringify(app.track)) };
+  if (writeLibrary(lib)) flash(`Saved "${name}" in this browser`);
+  else flash('Save failed: browser storage is full or disabled', true);
 }
-$('btnSave').onclick = saveToServer;
+$('btnSave').onclick = saveTrack;
 
-$('btnOpen').onclick = async () => {
+function renderTrackList() {
   const list = $('trackList');
-  list.innerHTML = '<li class="muted">Loading…</li>';
   const dlg = $('dlgOpen');
-  dlg.showModal();
-  try {
-    const tracks = await api('GET', '/api/tracks');
-    list.innerHTML = '';
-    if (!tracks.length) list.innerHTML = '<li class="muted">No saved tracks yet. Use Save to store one.</li>';
-    for (const t of tracks) {
-      const li = document.createElement('li');
-      li.innerHTML = `<span class="t"></span><span class="when">${new Date(t.modified).toLocaleString()}</span>`;
-      li.querySelector('.t').textContent = t.name;
-      const open = document.createElement('button');
-      open.type = 'button';
-      open.textContent = 'Open';
-      open.onclick = async () => {
-        try {
-          const data = await api('GET', '/api/tracks/' + encodeURIComponent(t.name));
-          replaceTrack(sanitizeTrack({ ...data, name: data.name || t.name }));
-          dlg.close();
-          flash(`Opened "${t.name}"`);
-        } catch (err) { flash('Open failed: ' + err.message, true); }
-      };
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'danger';
-      del.textContent = 'Delete';
-      del.onclick = async () => {
-        if (del.dataset.armed !== '1') { del.dataset.armed = '1'; del.textContent = 'Confirm'; return; }
-        try { await api('DELETE', '/api/tracks/' + encodeURIComponent(t.name)); li.remove(); }
-        catch (err) { flash('Delete failed: ' + err.message, true); }
-      };
-      li.append(open, del);
-      list.appendChild(li);
-    }
-  } catch (err) {
-    list.innerHTML = '';
+  const lib = readLibrary();
+  const names = Object.keys(lib).sort((a, b) => String(lib[b].modified).localeCompare(String(lib[a].modified)));
+  list.innerHTML = '';
+  if (!names.length) {
+    list.innerHTML = '<li class="muted">No saved tracks in this browser yet. Use Save, or import a JSON file</li>';
+    return;
+  }
+  for (const name of names) {
     const li = document.createElement('li');
-    li.textContent = 'Could not list tracks: ' + err.message;
+    li.innerHTML = `<span class="t"></span><span class="when"></span>`;
+    li.querySelector('.t').textContent = name;
+    li.querySelector('.when').textContent = new Date(lib[name].modified).toLocaleString();
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.textContent = 'Open';
+    open.onclick = () => {
+      try {
+        replaceTrack(sanitizeTrack({ ...lib[name].track, name }));
+        dlg.close();
+        flash(`Opened "${name}"`);
+      } catch (err) { flash('Open failed: ' + err.message, true); }
+    };
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'danger';
+    del.textContent = 'Delete';
+    del.onclick = () => {
+      if (del.dataset.armed !== '1') { del.dataset.armed = '1'; del.textContent = 'Confirm'; return; }
+      const cur = readLibrary();
+      delete cur[name];
+      writeLibrary(cur);
+      renderTrackList();
+    };
+    li.append(open, del);
     list.appendChild(li);
   }
+}
+
+$('btnOpen').onclick = () => {
+  renderTrackList();
+  $('dlgOpen').showModal();
 };
 
 // ----------------------------------------------------------------- export ---
@@ -797,7 +806,7 @@ window.addEventListener('keydown', (e) => {
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? app.redo() : app.undo(); }
   else if (mod && k === 'y') { e.preventDefault(); app.redo(); }
   else if (mod && k === 'd') { e.preventDefault(); app.duplicateSelected(); }
-  else if (mod && k === 's') { e.preventDefault(); saveToServer(); }
+  else if (mod && k === 's') { e.preventDefault(); saveTrack(); }
   else if (mod && k === 'a') { e.preventDefault(); app.select(app.track.elements.map((el) => el.id)); }
   else if (mod) return;
   else if (k === 'delete' || k === 'backspace') { e.preventDefault(); app.deleteSelected(); }

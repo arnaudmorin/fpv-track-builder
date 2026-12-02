@@ -1,6 +1,5 @@
 BINARY  := fpv-track-builder
 ADDR    ?= 127.0.0.1:8082
-DATA    ?= tracks
 DIST    := dist
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
@@ -18,17 +17,17 @@ all: build
 build:
 	go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o $(BINARY) .
 
-## run: build and start the server (ADDR=..., DATA=... to override)
+## run: build and start the server (ADDR=... to override)
 run: build
-	./$(BINARY) -addr $(ADDR) -data $(DATA)
+	./$(BINARY) -addr $(ADDR)
 
 ## open: build, start the server and open the browser
 open: build
-	./$(BINARY) -addr $(ADDR) -data $(DATA) -open
+	./$(BINARY) -addr $(ADDR) -open
 
 ## dev: run without building a binary (go run)
 dev:
-	go run . -addr $(ADDR) -data $(DATA)
+	go run . -addr $(ADDR)
 
 ## fmt: format Go code
 fmt:
@@ -72,7 +71,7 @@ docker-build:
 up:
 	docker compose up -d --build
 
-## down: stop the Docker Compose stack (saved tracks are kept in the volume)
+## down: stop the Docker Compose stack
 down:
 	docker compose down
 
